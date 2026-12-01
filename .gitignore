@@ -162,3 +162,5 @@ cython_debug/
 #.idea/
 
 /static
+# Dumps de base de données (données utilisateurs)
+*.sql
