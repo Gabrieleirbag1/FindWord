@@ -17,12 +17,12 @@
                 <input type="password" name="password" class="form-input" required>
                 
                 {% if error %}
-                <p style="color: red;">{{ error }}</p>
+                <p class="form-error">{{ error }}</p>
                 {% endif %}
                 
                 <div class="send-button-container login-container">
                     <button class="send-button" type="submit">Se connecter</button>
-                    <button class="send-button" onclick="location.href='{% url 'register' %}'">S'inscrire</button>
+                    <button class="send-button send-button--secondary" type="button" onclick="location.href='{% url 'register' %}'">S'inscrire</button>
                 </div>
             </form>
         </div>

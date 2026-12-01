@@ -32,11 +32,16 @@ document.addEventListener('DOMContentLoaded', function() {
   const rand = (min, max) => min + Math.random() * (max - min);
   const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 
+  // Echelle des poissons, réglée en CSS (--fish-scale, plus petite sur mobile)
+  function fishScale() {
+    return parseFloat(getComputedStyle(tank).getPropertyValue('--fish-scale')) || 1;
+  }
+
   function bounds() {
-    const w = tank.clientWidth, h = tank.clientHeight;
+    const w = tank.clientWidth, h = tank.clientHeight, k = fishScale();
     return {
-      minX: MARGIN_LEFT, maxX: Math.max(MARGIN_LEFT, w - MARGIN_RIGHT),
-      minY: MARGIN_TOP, maxY: Math.max(MARGIN_TOP, h - MARGIN_BOTTOM),
+      minX: MARGIN_LEFT * k, maxX: Math.max(MARGIN_LEFT * k, w - MARGIN_RIGHT * k),
+      minY: MARGIN_TOP * k, maxY: Math.max(MARGIN_TOP * k, h - MARGIN_BOTTOM * k),
     };
   }
 
@@ -152,24 +157,25 @@ document.addEventListener('DOMContentLoaded', function() {
     fish.tilt += (targetTilt - fish.tilt) * Math.min(1, 4 * dt);
   }
 
-  function render(fish) {
+  function render(fish, k) {
     fish.el.style.transform = `translate(${fish.x}px, ${fish.y}px)`;
     if (fish.sprite) {
-      fish.sprite.style.transform = `scaleX(${fish.facing}) rotate(${fish.tilt}deg)`;
+      fish.sprite.style.transform = `scale(${fish.facing * k}, ${k}) rotate(${fish.tilt}deg)`;
     }
   }
 
   const fishes = fishEls.map(createFish);
-  fishes.forEach(render);
+  fishes.forEach(fish => render(fish, fishScale()));
 
   let last = performance.now();
   function frame(now) {
     // Limite le pas de temps (onglet en arrière-plan, etc.)
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
+    const k = fishScale();
     fishes.forEach(fish => {
       update(fish, dt, now);
-      render(fish);
+      render(fish, k);
     });
     requestAnimationFrame(frame);
   }
