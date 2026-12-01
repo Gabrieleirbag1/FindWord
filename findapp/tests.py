@@ -300,6 +300,21 @@ class GameViewTests(TestCase):
         # "super" (4), bonus 0.35 par mot commun (2 mots) et +2 pour textes identiques
         self.assertAlmostEqual(FriendsModel.objects.get().score, (4 + 0.7 * 4 + 2) / 2)
 
+    def test_displayed_points_are_the_points_added_to_the_friendship(self):
+        url = self.create_room(self.client_alice)
+        self.client_alice.get(url)
+        self.client_bob.get(url)
+        self.client_alice.post(url, {'action': 'FINDWORD'})
+        GameModel.objects.update(player1_text='mer bleue', player2_text='mer bleue')
+        self.client_alice.post(url, {'action': 'RESULTS'})
+        GameModel.objects.update(player1_note=4, player2_note=4)
+        self.client_alice.post(url, {'action': 'FINDWORD'})
+
+        added = FriendsModel.objects.get().score
+        response = self.client_alice.get(url)
+        self.assertAlmostEqual(response.context['score'], added)
+        self.assertContains(response, '+ 4,4 points !')
+
     def test_using_the_round_word_is_penalised(self):
         url = self.create_room(self.client_alice)
         self.client_alice.get(url)
@@ -311,7 +326,9 @@ class GameViewTests(TestCase):
 
         self.client_alice.post(url, {'action': 'FINDWORD'})
 
-        self.assertEqual(GameModel.objects.get().score, -0.5)
+        self.assertEqual(GameModel.objects.get().score, -1)  # NO_POINTS
+        self.assertEqual(FriendsModel.objects.get().score, 0)
+        self.assertContains(self.client_alice.get(url), 'Pas de point cette manche')
 
     def test_room_page_has_four_vote_levels_and_no_raw_template_comment(self):
         url = self.create_room(self.client_alice)

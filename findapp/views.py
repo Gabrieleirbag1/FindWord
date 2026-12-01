@@ -39,7 +39,11 @@ class GameView(View):
             'player_ready': game.player1_ready if game.player1 == request.user.username else game.player2_ready,
             'player1_ready': game.player1_ready,
             'player2_ready': game.player2_ready,
-            'score': round(game.score * 2, 3)
+            # Points réellement ajoutés à l'amitié lors de la dernière manche
+            # (NO_POINTS = manche notée mais aucun point : mot interdit, réponse vide…)
+            'score': round(game.score, 2),
+            'score_display': '{:g}'.format(round(game.score, 2)).replace('.', ','),
+            'no_points': game.score == NO_POINTS,
             }
             if self.check_name_player(room_name, request.user.username):
                 return render(request, 'room.html', context)
@@ -136,6 +140,9 @@ MIN_NOTE = 1
 MAX_NOTE = 4
 DEFAULT_NOTE = 2  # neutre
 
+# Valeur de GameModel.score quand la manche a été notée sans rapporter de point
+NO_POINTS = -1
+
 
 def clamp_note(note):
     return max(MIN_NOTE, min(MAX_NOTE, int(note)))
@@ -167,11 +174,13 @@ class RateGame():
             # Les anciennes parties pouvaient contenir des notes sur 5
             self.note = (clamp_note(self.game.player1_note) + clamp_note(self.game.player2_note)) // 2
             self.game.note = self.note
+            points = 0
             if self.game.note:
                 if not self.check_relationship_exists():
                     self.create_relationship()
-                self.friend_rating()
-            self.game.score = self.note / 2
+                points = self.friend_rating()
+            # Le score affiché est exactement ce qui a été ajouté à l'amitié
+            self.game.score = round(points, 2) if points else NO_POINTS
             print("note", self.note, self.username)
         else:
             return
@@ -193,11 +202,14 @@ class RateGame():
             relationship = models.FriendsModel.objects.filter(user1=self.player2, user2=self.player1).first()
         else:
             print("Relationship does not exists")
-            return
+            return 0
         if self.caclulate_score():
-            relationship.score += self.note / 2
+            points = self.note / 2
+            relationship.score += points
             relationship.save()
             print("relationship", relationship.score)
+            return points
+        return 0
 
     def caclulate_score(self) -> bool:
         self.game.player1_text = self.game.player1_text or ""
