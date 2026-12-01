@@ -55,7 +55,7 @@
 
             <div class="score-container">
                 {# La ligne existe toujours pour ne pas changer la hauteur #}
-                <p class="score">{% if score and in_game_state and score != -1 %}+ {{ score }} points !{% else %}&nbsp;{% endif %}</p>
+                <p class="score">{% if in_game_state and score > 0 %}+ {{ score_display }} {% if score < 2 %}point{% else %}points{% endif %} !{% elif in_game_state and no_points %}Pas de point cette manche{% else %}&nbsp;{% endif %}</p>
             </div>
 
             {% if word %}

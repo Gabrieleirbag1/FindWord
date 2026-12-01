@@ -86,21 +86,49 @@ main {
   justify-content: space-around;
   align-items: flex-start;
   width: 100%;
-  min-height: 40vh;
+  /* Salle = 42vh (joueurs) + 28vh (interactions) = 70vh, comme le lobby :
+     les vagues sont au même niveau sur toutes les pages, sans défilement */
+  --fish-scale: 1;
+  height: max(42vh, 250px);
   /* Plus que l'amplitude de l'animation "float" (20px) : les poissons
      ne remontent jamais sous le header */
-  padding-top: 32px;
+  padding-top: 26px;
   position: relative;
   z-index: 1;
+}
+
+/* Les poissons rétrécissent sur les écrans peu hauts */
+@media only screen and (max-height: 900px) {
+  .infos-group { --fish-scale: 0.8; }
+}
+
+@media only screen and (max-height: 780px) {
+  .infos-group { --fish-scale: 0.65; }
+}
+
+@media only screen and (max-height: 700px) {
+  .infos-group { --fish-scale: 0.5; }
+
+  .ready-bubble { font-size: 0.85rem; }
+
+  .player-text-bubble { margin-top: 2.2em; }
+
+  .rating-question { font-size: 0.95rem; margin-bottom: 0.2em; }
+
+  .rating-track { padding-bottom: 2.9rem; }
+
+  .rating-label { top: 1.4rem; font-size: 0.85rem; }
+
+  .rating-label img { width: 1.5rem; }
 }
 
 .interaction-group {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: space-around;
+  justify-content: space-evenly;
   width: 100%;
-  min-height: 30vh;
+  height: max(28vh, 180px);
   margin-bottom: max(20vh, 110px);
 }
 
@@ -120,10 +148,10 @@ main {
 /* Poisson du joueur (réutilise les pièces CSS des poissons de la page Amis) */
 .player-fish{
   position: relative;
-  width: 170px;
-  height: 115px;
+  width: calc(170px * var(--fish-scale));
+  height: calc(115px * var(--fish-scale));
   animation: float 5s ease-in-out infinite;
-  margin: 0.5em 0;
+  margin: 0.3em 0;
 }
 
 .player-container--right .player-fish{
@@ -132,7 +160,6 @@ main {
 
 .fish-frame{
   --flip: 1;
-  --fish-scale: 1;
   position: absolute;
   left: 50%;
   top: 50%;
@@ -173,9 +200,9 @@ main {
 
 .ready-bubble{
   position: relative;
-  padding: 0.35em 1em;
+  padding: 0.3em 1em;
   border-radius: 30px;
-  font-size: 1.1rem;
+  font-size: 1rem;
   letter-spacing: 0.05em;
   color: #2f5d80;
   background: radial-gradient(circle at 30% 30%, rgba(255, 255, 255, 0.8), rgba(255, 255, 255, 0.3));
@@ -239,9 +266,9 @@ main {
   border: 2px solid rgba(255, 255, 255, 0.85);
   border-radius: 45px;
   box-shadow: inset 0 0 25px #ffffff, 0 8px 20px rgba(70, 130, 180, 0.35);
-  padding: 1em 1.5em;
-  margin-top: 2.8em;
-  height: 7em;
+  padding: 0.6em 1.2em;
+  margin-top: 2.6em;
+  height: clamp(60px, 12vh, 125px);
   width: 85%;
 }
 
@@ -288,7 +315,7 @@ main {
 }
 
 .player_name{
-  font-size: 1.75rem;
+  font-size: clamp(1.1rem, 3vh, 1.75rem);
   max-width: 100%;
   width: 100%;
   margin: 0.4em 0 0 0;
@@ -328,14 +355,14 @@ background-position: 0em;
 }
 
 .note-image {
-  width: 11vw;
+  width: min(11vw, 16vh);
   max-width: 180px;
   filter: drop-shadow(0 8px 10px rgba(70, 130, 180, 0.4));
   animation: float 6s ease-in-out infinite;
 }
 
 .word-bubble{
-  margin-top: 1em;
+  margin-top: 0.6em;
   padding: 0.6em 1.6em;
   border-radius: 50px;
   background: radial-gradient(circle at 30% 25%, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.4) 70%, rgba(176, 224, 230, 0.5));
@@ -528,14 +555,14 @@ outline: none;
   width: 70%;
   display: flex;
   justify-content: center;
-  margin: 20px auto;
+  margin: 0 auto;
 }
 
 /* Zone de saisie : vitre d'aquarium */
 .text-input {
   width: 100%;
-  height: 2.6em;
-  font-size: 2em;
+  height: 2.4em;
+  font-size: clamp(1.2em, 3.2vh, 2em);
   border-radius: 30px;
   padding: 0.4em 0.8em;
   resize: none;
@@ -568,17 +595,17 @@ outline: none;
 /*+++++++++++++++++++++++++++ Rating container +++++++++++++++++++++++++++*/
 /* Vote sur 4 niveaux : question, curseur, libellés cliquables sous chaque cran */
 .rating-container {
-  --thumb: 2.2rem;
+  --thumb: 2rem;
   width: 100%;
-  margin: 12px auto 0 auto;
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
   align-items: center;
 }
 
 .rating-question {
-  margin: 0 0 0.5em 0;
-  font-size: 1.25rem;
+  margin: 0 0 0.4em 0;
+  font-size: 1.1rem;
   font-weight: bold;
   color: #0b3d5c;
   text-align: center;
@@ -588,7 +615,7 @@ outline: none;
   position: relative;
   width: 60%;
   /* place pour les libellés sous le curseur */
-  padding-bottom: 4.2rem;
+  padding-bottom: 3.6rem;
 }
 
 .rating-slider {
@@ -636,7 +663,7 @@ outline: none;
 /* Chaque libellé est centré sous son cran (le curseur parcourt la largeur moins sa taille) */
 .rating-label {
   position: absolute;
-  top: 1.9rem;
+  top: 1.6rem;
   left: calc(var(--thumb) / 2 + var(--i) * (100% - var(--thumb)) / 3);
   transform: translateX(-50%);
   display: flex;
@@ -657,7 +684,7 @@ outline: none;
 }
 
 .rating-label img {
-  width: 2.2rem;
+  width: 1.9rem;
   filter: grayscale(60%);
   transition: filter 0.2s;
 }
@@ -878,10 +905,10 @@ box-shadow: rgba(0, 0, 0, 0.15);
   background: linear-gradient(145deg, #e9ffeb, #6bf7fa, #a2e9ff, #8cdcff, #6ac4ff);
   background-size: 200% 200%;
   display: block;
-  font-size: 2rem;
+  font-size: clamp(1.2rem, 3vh, 1.7rem);
   letter-spacing: 0.1em;
   overflow: hidden;
-  padding: 8px 40px;
+  padding: 6px 36px;
   position: relative;
   text-transform: uppercase;
   text-align: center;
@@ -2376,10 +2403,6 @@ outline: 0;
 
   /* IN GAME */
 
-  .infos-group{
-    height: auto;
-  }
-
   .note-image{
     width: 20vw;
   }
@@ -2424,12 +2447,7 @@ outline: 0;
     width: 35%;
   }
 
-  .player-fish{
-    width: 94px;
-    height: 64px;
-  }
-
-  .fish-frame{
+  .infos-group{
     --fish-scale: 0.55;
   }
 
@@ -2470,8 +2488,7 @@ outline: 0;
   }
 
   .player-text-bubble{
-    padding: 0.6em;
-    height: 5.5em;
+    padding: 0.5em;
   }
 
   .player_text{
