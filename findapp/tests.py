@@ -209,12 +209,20 @@ class RoomSocketTests(TransactionTestCase):
     # --- triche ---
     async def test_player_cannot_rate_for_opponent(self):
         alice, bob = await self.join_both()
-        await bob.send_json_to({'message': 'rate', 'note': 5, 'user': 'alice'})
+        await bob.send_json_to({'message': 'rate', 'note': 4, 'user': 'alice'})
         await self.receive_all(bob)
 
         game = await self.game()
         self.assertIsNone(game.player1_note)
-        self.assertEqual(game.player2_note, 5)
+        self.assertEqual(game.player2_note, 4)
+
+    async def test_vote_outside_the_four_levels_is_ignored(self):
+        alice, bob = await self.join_both()
+        await alice.send_json_to({'message': 'rate', 'note': 5, 'user': 'alice'})
+        await alice.send_json_to({'message': 'rate', 'note': 0, 'user': 'alice'})
+        await self.receive_all(alice)
+
+        self.assertIsNone((await self.game()).player1_note)
 
     async def test_client_cannot_force_the_start(self):
         alice, bob = await self.join_both()
@@ -284,13 +292,13 @@ class GameViewTests(TestCase):
         self.client_alice.post(url, {'action': 'FINDWORD'})
         GameModel.objects.update(player1_text='mer bleue', player2_text='mer bleue')
         self.client_alice.post(url, {'action': 'RESULTS'})
-        GameModel.objects.update(player1_note=5, player2_note=5)
+        GameModel.objects.update(player1_note=4, player2_note=4)
 
         self.client_alice.post(url, {'action': 'FINDWORD'})
         self.client_bob.post(url, {'action': 'FINDWORD'})
 
-        # note 5, bonus 0.35 par mot commun (2 mots) et +2 pour textes identiques
-        self.assertAlmostEqual(FriendsModel.objects.get().score, (5 + 0.7 * 5 + 2) / 2)
+        # "super" (4), bonus 0.35 par mot commun (2 mots) et +2 pour textes identiques
+        self.assertAlmostEqual(FriendsModel.objects.get().score, (4 + 0.7 * 4 + 2) / 2)
 
     def test_using_the_round_word_is_penalised(self):
         url = self.create_room(self.client_alice)
@@ -304,6 +312,29 @@ class GameViewTests(TestCase):
         self.client_alice.post(url, {'action': 'FINDWORD'})
 
         self.assertEqual(GameModel.objects.get().score, -0.5)
+
+    def test_room_page_has_four_vote_levels_and_no_raw_template_comment(self):
+        url = self.create_room(self.client_alice)
+        self.client_alice.get(url)
+        self.client_bob.get(url)
+        GameModel.objects.update(note=3, player1_text='a', player2_text='b')
+
+        html = self.client_alice.get(url).content.decode()
+        self.assertIn('max="4"', html)
+        for label in ('pas bien', 'neutre', 'bien', 'super'):
+            self.assertIn(label, html)
+        # Un commentaire {# #} sur plusieurs lignes s'affiche dans la page
+        self.assertNotIn('{#', html)
+
+    def test_old_five_level_notes_are_clamped(self):
+        url = self.create_room(self.client_alice)
+        self.client_alice.get(url)
+        self.client_bob.get(url)
+        GameModel.objects.update(note=5, player1_note=5, player1_text='a', player2_text='b')
+
+        response = self.client_alice.get(url)
+        self.assertEqual(response.context['note'], 4)
+        self.assertEqual(response.context['player_note'], 4)
 
     def test_room_page_shows_ready_states(self):
         url = self.create_room(self.client_alice)

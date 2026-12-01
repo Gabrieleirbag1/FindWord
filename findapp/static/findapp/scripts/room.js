@@ -7,36 +7,29 @@ function filterInput(input) {
 }
 
 
-//+++++++++++++++++++++++++++++++++++ TOOLTIP +++++++++++++++++++++++++++++++++++//
-function showTooltipImage(rangeInput) {
-    const tooltipImage = document.getElementById('tooltip-image');
-    const tooltipImageContainer = document.getElementById('tooltip-image-container');
+//+++++++++++++++++++++++++++++++++++ VOTE +++++++++++++++++++++++++++++++++++//
+// Le libellé correspondant à la position du curseur est mis en avant,
+// et cliquer sur un libellé déplace le curseur.
+const ratingSlider = document.getElementById('rating-slider');
+const ratingLabels = document.querySelectorAll('.rating-label');
 
-    // Définir les images pour chaque palier
-    const images = {
-        1: '/static/findapp/images/fish/note-1.svg',
-        2: '/static/findapp/images/fish/note-2.svg',
-        3: '/static/findapp/images/fish/note-3.svg',
-        4: '/static/findapp/images/fish/note-4.svg',
-        5: '/static/findapp/images/fish/note-5.svg'
-    };
-
-    // Obtenir la valeur actuelle du range
-    const value = rangeInput.value;
-
-    // Définir la source de l'image en fonction de la valeur
-    tooltipImage.src = images[value];
-
-    // Afficher l'image
-    tooltipImage.style.display = 'block';
-
-    // Masquer l'image après un court délai (2 secondes sans bouger le curseur)
-    clearTimeout(tooltipTimeout);
-    tooltipTimeout = setTimeout(() => {
-        tooltipImage.style.display = 'none';
-    }, 2000);
+function updateRatingLabels() {
+    ratingLabels.forEach(label => {
+        const active = label.dataset.value === ratingSlider.value;
+        label.classList.toggle('is-active', active);
+        label.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
 }
-let tooltipTimeout = null;
+
+ratingLabels.forEach(label => {
+    label.addEventListener('click', () => {
+        if (ratingSlider.disabled || ratingSlider.value === label.dataset.value) return;
+        ratingSlider.value = label.dataset.value;
+        ratingSlider.dispatchEvent(new Event('input'));
+    });
+});
+ratingSlider.addEventListener('input', updateRatingLabels);
+updateRatingLabels();
 
 //+++++++++++++++++++++++++++++++++ JOUEURS +++++++++++++++++++++++++++++++++//
 const myUsername = document.getElementById('username').value.trim();

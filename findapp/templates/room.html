@@ -32,36 +32,30 @@
                 <span id="player1-span" class="fancy">{{ player1|default_if_none:'' }}</span>
             </p>
 
-            {% if note and not in_game_state %}
-            <div class="player-text-bubble">
-                <textarea class="player_text" id="player1_text" readonly style="resize: none;">{{player1_text}}</textarea>
+            {# Toujours présente (invisible hors résultats) : la page garde la même hauteur #}
+            <div class="player-text-bubble{% if not note or in_game_state %} is-placeholder{% endif %}"{% if not note or in_game_state %} aria-hidden="true"{% endif %}>
+                <textarea class="player_text" id="player1_text" readonly tabindex="-1" style="resize: none;">{% if note and not in_game_state %}{{player1_text}}{% endif %}</textarea>
             </div>
-            {% endif %}
         </div>
 
         <div class="ingame-infos-group">
             <div class="note">
                 {% if note == 1 %}
-                <img src="{% static 'findapp/images/fish/note-1.svg' %}" class="note-image" alt="Poisson triste">
+                <img src="{% static 'findapp/images/fish/note-2.svg' %}" class="note-image" alt="Pas bien">
                 {% elif note == 2 %}
-                <img src="{% static 'findapp/images/fish/note-2.svg' %}" class="note-image" alt="Poisson déçu">
+                <img src="{% static 'findapp/images/fish/note-3.svg' %}" class="note-image" alt="Neutre">
                 {% elif note == 3 %}
-                <img src="{% static 'findapp/images/fish/note-3.svg' %}" class="note-image" alt="Poisson neutre">
+                <img src="{% static 'findapp/images/fish/note-4.svg' %}" class="note-image" alt="Bien">
                 {% elif note == 4 %}
-                <img src="{% static 'findapp/images/fish/note-4.svg' %}" class="note-image" alt="Poisson content">
-                {% elif note == 5 %}
-                <img src="{% static 'findapp/images/fish/note-5.svg' %}" class="note-image" alt="Poisson ravi">
+                <img src="{% static 'findapp/images/fish/note-5.svg' %}" class="note-image" alt="Super">
                 {% else %}
                 <img src="{% static 'findapp/images/fish/sleep.svg' %}" class="note-image" alt="Poisson endormi">
                 {% endif %}
             </div>
 
             <div class="score-container">
-                {% if score %}
-                    {% if in_game_state and score != -1 %}
-                        <p class="score">+ {{ score }} points !</p>
-                    {% endif %}
-                {% endif %}
+                {# La ligne existe toujours pour ne pas changer la hauteur #}
+                <p class="score">{% if score and in_game_state and score != -1 %}+ {{ score }} points !{% else %}&nbsp;{% endif %}</p>
             </div>
 
             {% if word %}
@@ -95,11 +89,10 @@
                 <span id="player2-span" class="fancy">{{ player2|default_if_none:'' }}</span>
             </p>
 
-            {% if note and not in_game_state %}
-            <div class="player-text-bubble">
-                <textarea class="player_text" id="player2_text" readonly style="resize: none;">{{player2_text}}</textarea>
+            {# Toujours présente (invisible hors résultats) : la page garde la même hauteur #}
+            <div class="player-text-bubble{% if not note or in_game_state %} is-placeholder{% endif %}"{% if not note or in_game_state %} aria-hidden="true"{% endif %}>
+                <textarea class="player_text" id="player2_text" readonly tabindex="-1" style="resize: none;">{% if note and not in_game_state %}{{player2_text}}{% endif %}</textarea>
             </div>
-            {% endif %}
         </div>
     </div>
 
@@ -107,34 +100,29 @@
         <form action="" name="action" method="post" id="find-word-form">
             {% csrf_token %}
             {% if not in_game_state %}
-                <div class="text-container">
-                    <input id="action" type="hidden" name="action" value="FINDWORD">
-                    <textarea id="input-text" class="text-input" name="input-text" disabled></textarea>
-                </div>
-
-                <div class="rating-container">
-                    {% if note and player1_text and player2_text %}
-                        <input type="range" name="rating-input" min="1" max="5" value="{{ player_note|default:3 }}" class="rating-slider" id="rating-slider" oninput="showTooltipImage(this)">
-                        <div id="tooltip-image-container">
-                            <img id="tooltip-image" src="{% static 'findapp/images/fish/note-3.svg' %}" alt="">
-                        </div>
-                    {% else %}
-                        <input type="range" name="rating-input" min="1" max="5" value="3" class="rating-slider" id="rating-slider" disabled>
-                    {% endif %}
+                {% comment %}Hors manche : rien à écrire. La zone de texte reste en place mais invisible,
+                   pour que la page garde la même hauteur que pendant la manche.{% endcomment %}
+                <input id="action" type="hidden" name="action" value="FINDWORD">
+                <input id="input-text" type="hidden" name="input-text" value="">
+                <div class="text-container is-placeholder" aria-hidden="true">
+                    <textarea class="text-input" tabindex="-1" disabled></textarea>
                 </div>
             {% else %}
                 <div class="text-container">
                     <input id="action" type="hidden" name="action" value="RESULTS">
-                    {% if player_ready %}
-                        <textarea id="input-text" class="text-input" maxlength="100" name="input-text" placeholder="Écris ce que ce mot t'évoque…" onkeydown="return event.key != 'Enter';" oninput="filterInput(this)" disabled>{{player_text}}</textarea>
-                    {% else %}
-                        <textarea id="input-text" class="text-input" maxlength="100" name="input-text" placeholder="Écris ce que ce mot t'évoque…" onkeydown="return event.key != 'Enter';" oninput="filterInput(this)">{{player_text}}</textarea>
-                    {% endif %}
+                    <textarea id="input-text" class="text-input" maxlength="100" name="input-text" placeholder="Écris ce que ce mot t'évoque…" onkeydown="return event.key != 'Enter';" oninput="filterInput(this)"{% if player_ready %} disabled{% endif %}>{{player_text}}</textarea>
                 </div>
+            {% endif %}
 
-                <div class="rating-container">
-                    <input type="range" name="rating-input" min="1" max="5" value="3" class="rating-slider" id="rating-slider" disabled>
-                </div>
+            {# Vote : on ne peut voter qu'aux résultats, quand les deux joueurs ont répondu #}
+            {% if not in_game_state and note and player1_text and player2_text %}
+                {% with rating_enabled=True rating_value=player_note %}
+                    {% include 'partials/rating.html' %}
+                {% endwith %}
+            {% else %}
+                {% with rating_enabled=False rating_value=2 %}
+                    {% include 'partials/rating.html' %}
+                {% endwith %}
             {% endif %}
         </form>
 

@@ -87,6 +87,9 @@ main {
   align-items: flex-start;
   width: 100%;
   min-height: 40vh;
+  /* Plus que l'amplitude de l'animation "float" (20px) : les poissons
+     ne remontent jamais sous le header */
+  padding-top: 32px;
   position: relative;
   z-index: 1;
 }
@@ -236,9 +239,9 @@ main {
   border: 2px solid rgba(255, 255, 255, 0.85);
   border-radius: 45px;
   box-shadow: inset 0 0 25px #ffffff, 0 8px 20px rgba(70, 130, 180, 0.35);
-  padding: 1.5em;
+  padding: 1em 1.5em;
   margin-top: 2.8em;
-  min-height: 6em;
+  height: 7em;
   width: 85%;
 }
 
@@ -366,21 +369,6 @@ background-position: 0em;
   flex-direction: column;
   justify-content: space-between;
 }
-
-#tooltip-image-container {
-  position: relative;
-}
-
-#tooltip-image {
-  display: none;
-  position: absolute;
-  width: 3.5rem;
-  top: 50%;
-  left: 0.5rem;
-  transform: translateY(-50%);
-  filter: drop-shadow(0 3px 4px rgba(70, 130, 180, 0.4));
-}
-
 
 .rotatable {
 text-align: center;
@@ -546,7 +534,7 @@ outline: none;
 /* Zone de saisie : vitre d'aquarium */
 .text-input {
   width: 100%;
-  min-height: 2.5em;
+  height: 2.6em;
   font-size: 2em;
   border-radius: 30px;
   padding: 0.4em 0.8em;
@@ -578,17 +566,35 @@ outline: none;
 }
 
 /*+++++++++++++++++++++++++++ Rating container +++++++++++++++++++++++++++*/
+/* Vote sur 4 niveaux : question, curseur, libellés cliquables sous chaque cran */
 .rating-container {
+  --thumb: 2.2rem;
   width: 100%;
-  margin: 20px auto;
+  margin: 12px auto 0 auto;
   display: flex;
-  justify-content: center;
+  flex-direction: column;
   align-items: center;
 }
 
-/* Curseur de note : courant marin + bulle */
-.rating-slider {
+.rating-question {
+  margin: 0 0 0.5em 0;
+  font-size: 1.25rem;
+  font-weight: bold;
+  color: #0b3d5c;
+  text-align: center;
+}
+
+.rating-track {
+  position: relative;
   width: 60%;
+  /* place pour les libellés sous le curseur */
+  padding-bottom: 4.2rem;
+}
+
+.rating-slider {
+  display: block;
+  width: 100%;
+  margin: 0;
   -webkit-appearance: none;
   appearance: none;
   height: 1.2rem;
@@ -597,14 +603,15 @@ outline: none;
   outline: none;
   border-radius: 20px;
   box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.15), 0 5px 10px rgba(70, 130, 180, 0.3);
+  cursor: pointer;
   transition: opacity 0.2s;
 }
 
 .rating-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 2.2rem;
-  height: 2.2rem;
+  width: var(--thumb);
+  height: var(--thumb);
   border-radius: 50%;
   background: radial-gradient(circle at 30% 30%, #ffffff, rgba(255, 255, 255, 0.5) 55%, rgba(135, 206, 235, 0.6));
   border: 2px solid #ffffff;
@@ -613,8 +620,8 @@ outline: none;
 }
 
 .rating-slider::-moz-range-thumb {
-  width: 2.2rem;
-  height: 2.2rem;
+  width: var(--thumb);
+  height: var(--thumb);
   border-radius: 50%;
   background: radial-gradient(circle at 30% 30%, #ffffff, rgba(255, 255, 255, 0.5) 55%, rgba(135, 206, 235, 0.6));
   border: 2px solid #ffffff;
@@ -622,18 +629,89 @@ outline: none;
   cursor: pointer;
 }
 
-.rating-container .rating-slider:disabled {
-  opacity: 0.45;
+.rating-slider:focus-visible {
+  box-shadow: 0 0 0 4px rgba(0, 174, 255, 0.35);
 }
 
-.rating-container .rating-slider:disabled::-webkit-slider-thumb {
+/* Chaque libellé est centré sous son cran (le curseur parcourt la largeur moins sa taille) */
+.rating-label {
+  position: absolute;
+  top: 1.9rem;
+  left: calc(var(--thumb) / 2 + var(--i) * (100% - var(--thumb)) / 3);
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.1rem;
+  padding: 0.15rem 0.5rem;
+  font-family: inherit;
+  font-size: 1rem;
+  white-space: nowrap;
+  color: #2f5d80;
+  background: transparent;
+  border: 2px solid transparent;
+  border-radius: 14px;
+  cursor: pointer;
+  opacity: 0.7;
+  transition: opacity 0.2s, transform 0.2s, background 0.2s, border-color 0.2s;
+}
+
+.rating-label img {
+  width: 2.2rem;
+  filter: grayscale(60%);
+  transition: filter 0.2s;
+}
+
+.rating-label:hover:not(:disabled) {
+  opacity: 1;
+}
+
+.rating-label.is-active {
+  opacity: 1;
+  font-weight: bold;
+  color: #0b3d5c;
+  background: rgba(255, 255, 255, 0.75);
+  border-color: #ffffff;
+  box-shadow: 0 4px 12px rgba(70, 130, 180, 0.35);
+  transform: translateX(-50%) scale(1.1);
+}
+
+.rating-label.is-active img {
+  filter: none;
+}
+
+/* Vote fermé (pendant la manche ou avant le premier mot) */
+.rating-container.is-disabled .rating-question {
+  font-weight: normal;
+  color: #4a6f8a;
+}
+
+.rating-container.is-disabled .rating-slider,
+.rating-container.is-disabled .rating-label {
+  opacity: 0.4;
   cursor: default;
 }
 
-.rating-container .rating-slider:disabled::-moz-range-thumb {
+.rating-container.is-disabled .rating-slider::-webkit-slider-thumb {
   cursor: default;
 }
 
+.rating-container.is-disabled .rating-slider::-moz-range-thumb {
+  cursor: default;
+}
+
+.rating-container.is-disabled .rating-label.is-active {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  transform: translateX(-50%);
+}
+
+/* Emplacements réservés invisibles : l'écran des résultats et celui du choix
+   du mot gardent exactement la même hauteur (vagues au même niveau) */
+.is-placeholder {
+  visibility: hidden;
+}
 
 /*+++++++++++++++++++++++++++ Navbar +++++++++++++++++++++++++++*/
 @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@200;300;400;500;600;700&display=swap');
@@ -2364,8 +2442,22 @@ outline: 0;
     width: 85%;
   }
 
-  .rating-slider{
-    width: 80%;
+  .rating-track{
+    width: 86%;
+    padding-bottom: 3.4rem;
+  }
+
+  .rating-question{
+    font-size: 1rem;
+  }
+
+  .rating-label{
+    font-size: 0.8rem;
+    padding: 0.1rem 0.3rem;
+  }
+
+  .rating-label img{
+    width: 1.6rem;
   }
 
   .text-container textarea{
@@ -2379,7 +2471,7 @@ outline: 0;
 
   .player-text-bubble{
     padding: 0.6em;
-    min-height: 4em;
+    height: 5.5em;
   }
 
   .player_text{

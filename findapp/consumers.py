@@ -170,7 +170,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
                 note = int(text_data_json.get('note'))
             except (TypeError, ValueError):
                 return
-            if 1 <= note <= 5:
+            if 1 <= note <= 4:  # pas bien, neutre, bien, super
                 await self.rate(username, note)
             return
 

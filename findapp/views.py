@@ -31,9 +31,11 @@ class GameView(View):
             'player2': game.player2,
             'player1_text': game.player1_text,
             'player2_text': game.player2_text,
-            'note': game.note,
+            'note': clamp_note(game.note) if game.note else None,
             'player_text': game.player1_text if game.player1 == request.user.username else game.player2_text,
-            'player_note': game.player1_note if game.player1 == request.user.username else game.player2_note,
+            'player_note': clamp_note(
+                (game.player1_note if game.player1 == request.user.username else game.player2_note) or DEFAULT_NOTE
+            ),
             'player_ready': game.player1_ready if game.player1 == request.user.username else game.player2_ready,
             'player1_ready': game.player1_ready,
             'player2_ready': game.player2_ready,
@@ -129,6 +131,16 @@ class GameView(View):
             if stale_ids:
                 models.GameModel.objects.filter(id__in=stale_ids).delete()
     
+# Echelle de vote : 1 = pas bien, 2 = neutre, 3 = bien, 4 = super
+MIN_NOTE = 1
+MAX_NOTE = 4
+DEFAULT_NOTE = 2  # neutre
+
+
+def clamp_note(note):
+    return max(MIN_NOTE, min(MAX_NOTE, int(note)))
+
+
 class RateGame():
     def __init__(self, username, game, word):
         self.username = username
@@ -145,14 +157,15 @@ class RateGame():
 
     def first_rating(self):
         if not self.game.player1_note or not self.game.player2_note:
-            self.game.player1_note = 3
-            self.game.player2_note = 3
+            self.game.player1_note = DEFAULT_NOTE
+            self.game.player2_note = DEFAULT_NOTE
             self.note = (self.game.player1_note + self.game.player2_note) // 2
             self.game.note = self.note
     
     def local_rating(self):
         if self.game.player1_note and self.game.player2_note and self.player1 and self.player2:
-            self.note = (self.game.player1_note + self.game.player2_note) // 2
+            # Les anciennes parties pouvaient contenir des notes sur 5
+            self.note = (clamp_note(self.game.player1_note) + clamp_note(self.game.player2_note)) // 2
             self.game.note = self.note
             if self.game.note:
                 if not self.check_relationship_exists():
@@ -212,12 +225,12 @@ class RateGame():
         
         else:
             total_bonus = 0
-            if self.note < 3:
+            if self.note <= 2:      # pas bien / neutre
                 bonus = 0.2
-            elif self.note < 5:
+            elif self.note == 3:    # bien
                 bonus = 0.25
-            else:
-                bonus = 0.35 
+            else:                   # super
+                bonus = 0.35
 
             for word in player1_text:
                 if word in player2_text:
