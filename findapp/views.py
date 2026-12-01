@@ -35,6 +35,8 @@ class GameView(View):
             'player_text': game.player1_text if game.player1 == request.user.username else game.player2_text,
             'player_note': game.player1_note if game.player1 == request.user.username else game.player2_note,
             'player_ready': game.player1_ready if game.player1 == request.user.username else game.player2_ready,
+            'player1_ready': game.player1_ready,
+            'player2_ready': game.player2_ready,
             'score': round(game.score * 2, 3)
             }
             if self.check_name_player(room_name, request.user.username):

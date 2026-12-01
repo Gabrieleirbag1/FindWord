@@ -47,7 +47,8 @@ class ChatConsumer(AsyncWebsocketConsumer):
         )
         await self.accept()
         print(self.user.username, "connected to room", self.room_name)
-        await self.set_ready_states(self.user.username)
+        state = await self.set_ready_states(self.user.username)
+        await self.broadcast_ready_state(self.user.username, state)
 
     async def disconnect(self, close_code):
         await self.leave_room()
@@ -69,6 +70,14 @@ class ChatConsumer(AsyncWebsocketConsumer):
         await self.channel_layer.group_discard(
             self.room_group_name,
             self.channel_name
+        )
+        # Prévient l'adversaire encore présent
+        await self.channel_layer.group_send(
+            self.room_group_name,
+            {
+                'type': 'player_left',
+                'user': self.user.username
+            }
         )
         print(f"User {self.user_id} disconnected from room {self.room_name}")
 
@@ -97,6 +106,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
             ready_states = ChatConsumer.ready_states[self.room_name]
             ready_states[self.user_id] = state
             await self.set_new_ready_state(username, state)
+            await self.broadcast_ready_state(username, state)
 
             if len(ready_states) == MAX_PLAYERS and all(ready_states.values()):
                 await self.reset_ready_states()
@@ -140,6 +150,29 @@ class ChatConsumer(AsyncWebsocketConsumer):
             'user': event['user']
         }))
 
+    async def player_left(self, event):
+        await self.send(text_data=json.dumps({
+            'message': "player_left",
+            'user': event['user']
+        }))
+
+    async def ready_update(self, event):
+        await self.send(text_data=json.dumps({
+            'message': "ready_state",
+            'user': event['user'],
+            'state': event['state']
+        }))
+
+    async def broadcast_ready_state(self, username, state):
+        await self.channel_layer.group_send(
+            self.room_group_name,
+            {
+                'type': 'ready_update',
+                'user': username,
+                'state': bool(state)
+            }
+        )
+
     async def str_bool_convert(self, text_data):
         return text_data == "ready"
 
@@ -162,6 +195,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
             elif username == game.player2:
                 state = game.player2_ready
         ChatConsumer.ready_states[self.room_name][self.user_id] = state
+        return state
 
     async def set_new_ready_state(self, user, state):
         game = await sync_to_async(GameModel.objects.filter(room_name=self.room_name).first)()
