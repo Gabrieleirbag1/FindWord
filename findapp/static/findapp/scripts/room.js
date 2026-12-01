@@ -39,7 +39,7 @@ function showTooltipImage(rangeInput) {
 const roomName = JSON.parse(document.getElementById('room-name').textContent);
 
 const chatSocket = new WebSocket(
-    'wss://'
+    (window.location.protocol === 'https:' ? 'wss://' : 'ws://')
     + window.location.host
     + '/ws/findword/room/'
     + roomName
@@ -97,7 +97,9 @@ chatSocket.onclose = function(e) {
 
 // Gestionnaire d'événement beforeunload pour gérer la déconnexion propre
 window.addEventListener('beforeunload', function(event) {
-    chatSocket.send(JSON.stringify({ 'message': 'disconnect' }));
+    if (chatSocket.readyState === WebSocket.OPEN) {
+        chatSocket.send(JSON.stringify({ 'message': 'disconnect' }));
+    }
 });
 
 // when page loads send a message to the server
