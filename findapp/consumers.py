@@ -7,8 +7,16 @@ MAX_PLAYERS = 2
 MAX_TEXT_LENGTH = 100
 
 
+# Codes de fermeture personnalisés (gérés par room.js)
+CLOSE_ROOM_FULL = 4000
+CLOSE_REPLACED = 4001      # une connexion plus récente du même joueur a pris le relais
+CLOSE_NOT_A_PLAYER = 4003  # l'utilisateur ne fait pas partie de cette partie
+
+
 class ChatConsumer(AsyncWebsocketConsumer):
-    # Etat en mémoire, par salle (room_name -> ...)
+    # Etat en mémoire, par salle :
+    #   user_connections[room_name] = {user_id: channel_name}
+    #   ready_states[room_name]     = {user_id: bool}
     user_connections = {}
     ready_states = {}
 
@@ -23,35 +31,51 @@ class ChatConsumer(AsyncWebsocketConsumer):
             await self.close()
             return
 
-        connections = ChatConsumer.user_connections.setdefault(self.room_name, set())
+        if not await self.is_player_of_game(self.user.username):
+            await self.accept()
+            await self.close(code=CLOSE_NOT_A_PLAYER)
+            return
+
+        connections = ChatConsumer.user_connections.setdefault(self.room_name, {})
         ChatConsumer.ready_states.setdefault(self.room_name, {})
 
-        print(f"User {self.user_id} attempting to connect to room {self.room_name}")
-        print(f"Current connections in room {self.room_name}: {connections}")
-
-        if self.user_id in connections:
-            await self.accept()  # Accept the connection first
-            await self.close(code=4001)  # Then close with a custom code
-            return
-
-        if len(connections) >= MAX_PLAYERS:
+        previous_channel = connections.get(self.user_id)
+        if previous_channel is None and len(connections) >= MAX_PLAYERS:
             await self.accept()
-            await self.close(code=4000)
+            await self.close(code=CLOSE_ROOM_FULL)
             return
 
-        connections.add(self.user_id)
+        # La connexion la plus récente gagne : rechargement de page, reconnexion après
+        # une coupure réseau ou nouvel onglet ne doivent jamais bloquer le joueur.
+        connections[self.user_id] = self.channel_name
         self.joined = True
+        if previous_channel is not None:
+            await self.channel_layer.send(previous_channel, {'type': 'replaced'})
+
         await self.channel_layer.group_add(
             self.room_group_name,
             self.channel_name
         )
         await self.accept()
         print(self.user.username, "connected to room", self.room_name)
+        # Permet au client de vérifier qu'il affiche la bonne phase de jeu
+        # (utile s'il a manqué un "start" pendant une coupure)
+        await self.send(text_data=json.dumps({
+            'message': "sync",
+            'in_game': await self.get_in_game_state()
+        }))
         state = await self.set_ready_states(self.user.username)
         await self.broadcast_ready_state(self.user.username, state)
 
     async def disconnect(self, close_code):
         await self.leave_room()
+
+    async def replaced(self, event):
+        # Une connexion plus récente du même joueur a pris sa place : on se retire
+        # sans toucher à l'état de la salle, qui appartient désormais à la nouvelle.
+        self.joined = False
+        await self.channel_layer.group_discard(self.room_group_name, self.channel_name)
+        await self.close(code=CLOSE_REPLACED)
 
     async def leave_room(self):
         # Seules les connexions réellement acceptées dans la salle libèrent leur place
@@ -59,18 +83,21 @@ class ChatConsumer(AsyncWebsocketConsumer):
             return
         self.joined = False
 
-        connections = ChatConsumer.user_connections.get(self.room_name)
-        if connections is not None:
-            connections.discard(self.user_id)
-            ChatConsumer.ready_states.get(self.room_name, {}).pop(self.user_id, None)
-            if not connections:
-                ChatConsumer.user_connections.pop(self.room_name, None)
-                ChatConsumer.ready_states.pop(self.room_name, None)
-
         await self.channel_layer.group_discard(
             self.room_group_name,
             self.channel_name
         )
+
+        connections = ChatConsumer.user_connections.get(self.room_name)
+        if connections is None or connections.get(self.user_id) != self.channel_name:
+            return
+
+        del connections[self.user_id]
+        ChatConsumer.ready_states.get(self.room_name, {}).pop(self.user_id, None)
+        if not connections:
+            ChatConsumer.user_connections.pop(self.room_name, None)
+            ChatConsumer.ready_states.pop(self.room_name, None)
+
         # Prévient l'adversaire encore présent
         await self.channel_layer.group_send(
             self.room_group_name,
@@ -80,6 +107,14 @@ class ChatConsumer(AsyncWebsocketConsumer):
             }
         )
         print(f"User {self.user_id} disconnected from room {self.room_name}")
+
+    async def get_in_game_state(self):
+        game = await sync_to_async(GameModel.objects.filter(room_name=self.room_name).first)()
+        return bool(game and game.in_game_state)
+
+    async def is_player_of_game(self, username):
+        game = await sync_to_async(GameModel.objects.filter(room_name=self.room_name).first)()
+        return game is not None and username in (game.player1, game.player2)
 
     async def receive(self, text_data):
         if not self.joined:

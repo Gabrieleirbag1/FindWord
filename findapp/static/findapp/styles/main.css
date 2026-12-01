@@ -2386,3 +2386,24 @@ outline: 0;
     font-size: 0.8em;
   }
 }
+/*+++++++++++++++++++++++++++ Bannière de connexion (salle) +++++++++++++++++++++++++++*/
+.connection-banner {
+  position: fixed;
+  left: 50%;
+  bottom: 1.5em;
+  z-index: 2000;
+  padding: 0.7em 1.4em;
+  border-radius: 999px;
+  color: #ffffff;
+  background: rgba(161, 18, 42, 0.9);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+  transform: translate(-50%, 200%);
+  opacity: 0;
+  transition: transform 0.3s, opacity 0.3s;
+  pointer-events: none;
+}
+
+.connection-banner.is-visible {
+  transform: translate(-50%, 0);
+  opacity: 1;
+}

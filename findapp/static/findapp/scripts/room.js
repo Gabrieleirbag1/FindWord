@@ -75,103 +75,143 @@ function setPlayerPresent(user) {
 }
 
 const roomName = JSON.parse(document.getElementById('room-name').textContent);
-
-const chatSocket = new WebSocket(
-    (window.location.protocol === 'https:' ? 'wss://' : 'ws://')
+const socketUrl = (window.location.protocol === 'https:' ? 'wss://' : 'ws://')
     + window.location.host
     + '/ws/findword/room/'
     + roomName
-    + '/'
-);
+    + '/';
 
-console.log(chatSocket);
+//+++++++++++++++++++++++++++++++ CONNEXION ++++++++++++++++++++++++++++++++//
+// Le socket se reconnecte tout seul en cas de coupure (réseau, redémarrage du serveur…)
+let chatSocket = null;
+let reconnectDelay = 1000;
+let leavingPage = false;
 
-
-//+++++++++++++++++++++++++++++++++++ RECEIVER +++++++++++++++++++++++++++++++++++//
-chatSocket.onmessage = function(e) {
-    const data = JSON.parse(e.data);
-    console.log(data);
-    
-    if (data.message === 'start') {
-        document.getElementById('find-word-form').submit();
+function showConnectionBanner(visible) {
+    let banner = document.getElementById('connection-banner');
+    if (!banner) {
+        banner = document.createElement('div');
+        banner.id = 'connection-banner';
+        banner.className = 'connection-banner';
+        banner.setAttribute('role', 'status');
+        banner.textContent = 'Connexion au serveur perdue, reconnexion…';
+        document.body.appendChild(banner);
     }
+    banner.classList.toggle('is-visible', visible);
+}
 
-    if (data.message === 'ready_state') {
-        setPlayerReady(data.user, data.state === true);
+// Envoie un message ; renvoie false (et prévient le joueur) si la connexion est coupée
+function sendMessage(payload) {
+    if (!chatSocket || chatSocket.readyState !== WebSocket.OPEN) {
+        showConnectionBanner(true);
+        return false;
     }
+    chatSocket.send(JSON.stringify(payload));
+    return true;
+}
 
-    if (data.message === 'username') {
-        setPlayerPresent(data.user);
-    }
+function connectSocket() {
+    chatSocket = new WebSocket(socketUrl);
 
-    if (data.message === 'player_left' && data.user !== myUsername) {
-        setPlayerAway(data.user);
-    }
-};
+    chatSocket.onopen = function() {
+        reconnectDelay = 1000;
+        showConnectionBanner(false);
+        sendMessage({ 'message': 'connect', 'user': myUsername });
+    };
 
+    chatSocket.onmessage = function(e) {
+        const data = JSON.parse(e.data);
 
-//+++++++++++++++++++++++++++++++++++ HANDLER +++++++++++++++++++++++++++++++++++//
-chatSocket.onclose = function(e) {
-    if (e.code === 4000) {
-        window.location.href = '/findword/lobby/';
-        window.alert('Room is full. Redirecting to lobby...');
-    } else if (e.code === 4001) {
-        window.location.href = '/findword/lobby/';
-        window.alert('You are already in the room. Redirecting to lobby...');
-    } else {
-        console.error('Chat socket closed unexpectedly');
-    }
-};
+        if (data.message === 'start') {
+            leavingPage = true;
+            document.getElementById('find-word-form').submit();
+        }
 
-// Gestionnaire d'événement beforeunload pour gérer la déconnexion propre
-window.addEventListener('beforeunload', function(event) {
-    if (chatSocket.readyState === WebSocket.OPEN) {
+        // La page affiche-t-elle encore la bonne phase ? Sinon on la recharge.
+        if (data.message === 'sync') {
+            const pageInGame = document.getElementById('action').value === 'RESULTS';
+            if (data.in_game !== pageInGame) {
+                leavingPage = true;
+                window.location.reload();
+            }
+        }
+
+        if (data.message === 'ready_state') {
+            setPlayerReady(data.user, data.state === true);
+        }
+
+        if (data.message === 'username') {
+            setPlayerPresent(data.user);
+        }
+
+        if (data.message === 'player_left' && data.user !== myUsername) {
+            setPlayerAway(data.user);
+        }
+    };
+
+    chatSocket.onclose = function(e) {
+        if (e.code === 4000) {
+            window.alert('La partie est pleine. Retour au lobby…');
+            window.location.href = '/findword/lobby/';
+        } else if (e.code === 4001) {
+            // Une connexion plus récente (autre onglet) a pris le relais
+            if (!leavingPage) {
+                window.alert('Cette partie est ouverte dans un autre onglet.');
+                window.location.href = '/findword/lobby/';
+            }
+        } else if (e.code === 4003) {
+            window.location.href = '/findword/lobby/';
+        } else if (!leavingPage) {
+            console.error('Chat socket closed unexpectedly', e.code);
+            showConnectionBanner(true);
+            setTimeout(connectSocket, reconnectDelay);
+            reconnectDelay = Math.min(reconnectDelay * 2, 10000);
+        }
+    };
+}
+
+connectSocket();
+
+// Déconnexion propre quand on quitte la page
+window.addEventListener('beforeunload', function() {
+    leavingPage = true;
+    if (chatSocket && chatSocket.readyState === WebSocket.OPEN) {
         chatSocket.send(JSON.stringify({ 'message': 'disconnect' }));
     }
 });
-
-// when page loads send a message to the server
-chatSocket.onopen = function(e) {
-    const username = myUsername;
-    chatSocket.send(JSON.stringify({ 
-        'message': 'connect',
-        'user': username
-    }));
-};
 
 
 //+++++++++++++++++++++++++++++++++++ SENDER +++++++++++++++++++++++++++++++++++//
 // Gestionnaire d'événement pour le bouton "Ready"
 document.querySelector('#ready-button').onclick = function(e) {
     e.preventDefault();
-    const username = myUsername;
     const input_text = document.getElementById('input-text').value;
     const input_action = document.getElementById('action').value;
     const button = e.currentTarget;
     const isReady = !button.classList.contains('is-ready');
-    const state = isReady ? 'ready' : 'notready';
+
+    // On ne change l'affichage que si le serveur a bien reçu l'information
+    const sent = sendMessage({
+        'message': 'ready_state',
+        'state': isReady ? 'ready' : 'notready',
+        'user': myUsername,
+        'input_text': input_text
+    });
+    if (!sent) return;
+
     button.classList.toggle('is-ready', isReady);
     button.querySelector('.ready-label').textContent = isReady ? 'prêt' : 'pas prêt';
     if (input_action === 'RESULTS') {
         document.getElementById('input-text').disabled = isReady;
     }
-    setPlayerReady(username, isReady);
-    chatSocket.send(JSON.stringify({
-        'message': 'ready_state',
-        'state': state,
-        'user': username,
-        'input_text': input_text
-    }));
+    setPlayerReady(myUsername, isReady);
 };
 
 // Gestionnaire d'événement pour le changement de valeur de l'input
 document.querySelector('#rating-slider').addEventListener('input', function(e) {
-    const username = myUsername;
-    const value = e.target.value;
-    console.log(value);
-    chatSocket.send(JSON.stringify({
+    sendMessage({
         'message': 'rate',
-        'note': value,
-        'user': username
-    }));
+        'note': e.target.value,
+        'user': myUsername
+    });
 });

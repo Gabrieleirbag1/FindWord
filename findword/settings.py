@@ -12,6 +12,7 @@ https://docs.djangoproject.com/en/5.0/ref/settings/
 
 from pathlib import Path
 import os
+import sys
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -20,19 +21,37 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/5.0/howto/deployment/checklist/
 
+def secret(name, default=None):
+    """Lit un secret depuis le fichier indiqué par <name>_FILE (volume Docker "secrets"),
+    sinon depuis la variable d'environnement <name>, sinon la valeur par défaut."""
+    path = os.environ.get(f'{name}_FILE')
+    if path and os.path.exists(path):
+        with open(path) as f:
+            return f.read().strip()
+    return os.environ.get(name, default)
+
+
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-ny!wbt4@%%0zse_t1xf13m0gfy+-#mkj1guw43bv6a=(!25&_u'
+SECRET_KEY = secret(
+    'DJANGO_SECRET_KEY',
+    'django-insecure-ny!wbt4@%%0zse_t1xf13m0gfy+-#mkj1guw43bv6a=(!25&_u',
+)
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = False
+DEBUG = os.environ.get('DJANGO_DEBUG') == '1'
 
 ALLOWED_HOSTS = ["*"]
-CSRF_TRUSTED_ORIGINS = ['https://*.missclick.net', 'https://*.findword.missclick.net','https://127.0.0.1', "http://127.0.0.1'"]
+CSRF_TRUSTED_ORIGINS = ['https://*.missclick.net', 'https://*.findword.missclick.net', 'https://127.0.0.1', 'http://127.0.0.1']
+
+# Derrière le proxy Apache (HTTPS terminé par Apache, qui envoie X-Forwarded-Proto)
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
 # Application definition
 
 INSTALLED_APPS = [
-    # 'daphne',
+    # 'daphne' doit être en premier : il remplace "runserver" par un serveur ASGI
+    # capable de gérer les WebSockets (sans lui, la partie ne peut pas démarrer en local).
+    'daphne',
     'channels',
     'django.contrib.admin',
     'django.contrib.auth',
@@ -45,16 +64,36 @@ INSTALLED_APPS = [
 
 ASGI_APPLICATION = 'findword.asgi.application'
 
-CHANNEL_LAYERS = {
-    'default': {
-        'BACKEND': 'channels_redis.core.RedisChannelLayer',
-        'CONFIG': {
-            'hosts': [('missclick.net', 6379)],
-        },
-    },
-}
+RUNNING_TESTS = len(sys.argv) > 1 and sys.argv[1] == 'test'
 
-# ASGI_APPLICATION = 'finding.routing.application'
+# Couche de communication des WebSockets (groupes de salles).
+# - REDIS_URL défini (ex : redis://:motdepasse@127.0.0.1:6379/0) : Redis, nécessaire
+#   si plusieurs processus daphne servent le site.
+# - sinon : couche en mémoire, suffisante pour un seul processus (runserver ou un daphne).
+REDIS_URL = os.environ.get('REDIS_URL')
+if not REDIS_URL and os.environ.get('REDIS_HOST'):
+    from urllib.parse import quote
+    REDIS_URL = 'redis://:{}@{}:{}/0'.format(
+        quote(secret('REDIS_PASSWORD', ''), safe=''),
+        os.environ['REDIS_HOST'],
+        os.environ.get('REDIS_PORT', '6379'),
+    )
+
+if REDIS_URL and not RUNNING_TESTS:
+    CHANNEL_LAYERS = {
+        'default': {
+            'BACKEND': 'channels_redis.core.RedisChannelLayer',
+            'CONFIG': {
+                'hosts': [REDIS_URL],
+            },
+        },
+    }
+else:
+    CHANNEL_LAYERS = {
+        'default': {
+            'BACKEND': 'channels.layers.InMemoryChannelLayer',
+        },
+    }
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
@@ -86,22 +125,29 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'findword.wsgi.application'
 
-ASGI_APPLICATION = 'findword.routing.application'
-
 
 # Database
 # https://docs.djangoproject.com/en/5.0/ref/settings/#databases
 
 DATABASES = {
     'default': {
-        'ENGINE': 'django.db.backends.mysql', 
-        'NAME': 'findword',
-        'USER': 'admin',
-        'PASSWORD' : '',
-        'HOST': 'localhost',  # Or an IP Address that your DB is hosted on
-        'PORT': '3306',
+        'ENGINE': 'django.db.backends.mysql',
+        'NAME': os.environ.get('DB_NAME', 'findword'),
+        'USER': os.environ.get('DB_USER', 'admin'),
+        'PASSWORD': secret('DB_PASSWORD', ''),
+        'HOST': os.environ.get('DB_HOST', 'localhost'),
+        'PORT': os.environ.get('DB_PORT', '3306'),
     }
 }
+
+# Les tests tournent sur SQLite pour ne jamais toucher la base MySQL de production
+if RUNNING_TESTS:
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': BASE_DIR / 'test_db.sqlite3',
+        }
+    }
 
 
 # Password validation
@@ -139,7 +185,7 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/5.0/howto/static-files/
 
 STATIC_URL = 'static/'
-STATIC_ROOT = os.path.join(BASE_DIR, "static/")
+STATIC_ROOT = os.environ.get('STATIC_ROOT', os.path.join(BASE_DIR, "static/"))
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.0/ref/settings/#default-auto-field
