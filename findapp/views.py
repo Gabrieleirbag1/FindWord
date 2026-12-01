@@ -7,7 +7,9 @@ from . import models
 from . import forms
 from unidecode import unidecode
 import csv, random, os, string
+from django.db import transaction
 from django.db.models import Q
+from django.utils.http import url_has_allowed_host_and_scheme
 
 class GameView(View):
     def __init__(self) -> None:
@@ -47,19 +49,32 @@ class GameView(View):
     def post(self, request, room_name):
         username = request.user.username
         action = request.POST.get('action')
-        game = models.GameModel.objects.filter(room_name=room_name).first()
-        
-        if action == "FINDWORD":
-            if not game.in_game_state:
-                word = self.findword()
-                game.word = word
-                game.in_game_state = True
-                RateGame(username, game, word)
 
-        elif action == "RESULTS":
-            game.in_game_state = False
+        # Les deux joueurs soumettent le formulaire en même temps à la réception de "start" :
+        # on verrouille la ligne pour que la manche ne soit lancée/notée qu'une seule fois.
+        with transaction.atomic():
+            game = models.GameModel.objects.select_for_update().filter(room_name=room_name).first()
+            if game is None:
+                request.session['error'] = 'Game does not exist'
+                return redirect('lobby')
+            if username not in (game.player1, game.player2):
+                request.session['error'] = 'You\'re not allowed to join this game'
+                return redirect('lobby')
 
-        game.save()
+            if action == "FINDWORD":
+                if not game.in_game_state:
+                    # La manche précédente est notée avec le mot sur lequel les joueurs ont écrit
+                    previous_word = game.word
+                    game.word = self.findword()
+                    game.in_game_state = True
+                    RateGame(username, game, previous_word)
+                    game.save()
+
+            elif action == "RESULTS":
+                if game.in_game_state:
+                    game.in_game_state = False
+                    game.save(update_fields=['in_game_state'])
+
         return redirect('room', room_name=room_name)
 
     def open_csv(self):
@@ -87,13 +102,12 @@ class GameView(View):
             self.check_game_exists(game.player1, game.player2)
             return True
         elif game.player2 is None:
-            if not game.player1 == username:
+            if game.player1 != username:
                 game.player2 = username
                 game.save()
                 self.check_game_exists(game.player1, game.player2)
-                return True
-            else:
-                return False
+            # Le créateur peut recharger la page en attendant son ami
+            return True
         else:
             return True
         
@@ -105,16 +119,13 @@ class GameView(View):
     
     def check_game_exists(self, player1, player2):
         if player1 and player2:
-            games = [
-                game for game in models.GameModel.objects.all()
-                if (game.player1 == player1 and game.player2 == player2) or
-                (game.player1 == player2 and game.player2 == player1)
-            ]
-            
-            if len(games) > 1:
-                games.sort(key=lambda x: x.id, reverse=True)
-                for game in games[1:]:
-                    game.delete()
+            games = models.GameModel.objects.filter(
+                Q(player1=player1, player2=player2) | Q(player1=player2, player2=player1)
+            ).order_by('-id')
+            # On garde la partie la plus récente entre ces deux joueurs
+            stale_ids = list(games.values_list('id', flat=True)[1:])
+            if stale_ids:
+                models.GameModel.objects.filter(id__in=stale_ids).delete()
     
 class RateGame():
     def __init__(self, username, game, word):
@@ -138,7 +149,7 @@ class RateGame():
             self.game.note = self.note
     
     def local_rating(self):
-        if self.game.player1_note and self.game.player2_note:
+        if self.game.player1_note and self.game.player2_note and self.player1 and self.player2:
             self.note = (self.game.player1_note + self.game.player2_note) // 2
             self.game.note = self.note
             if self.game.note:
@@ -167,12 +178,15 @@ class RateGame():
             relationship = models.FriendsModel.objects.filter(user1=self.player2, user2=self.player1).first()
         else:
             print("Relationship does not exists")
+            return
         if self.caclulate_score():
             relationship.score += self.note / 2
             relationship.save()
             print("relationship", relationship.score)
 
     def caclulate_score(self) -> bool:
+        self.game.player1_text = self.game.player1_text or ""
+        self.game.player2_text = self.game.player2_text or ""
         player1_text: list[str] = unidecode(self.game.player1_text).lower().split()
         player2_text: list[str] = unidecode(self.game.player2_text).lower().split()
 
@@ -245,7 +259,7 @@ class LobbyView(View):
                 request.session['error'] = 'Error creating game'
                 return redirect('lobby')
         else:
-            room_name = request.POST.get('name')
+            room_name = (request.POST.get('name') or '').strip()
             try:
                 room_name = room_name.split('room/')[1].strip("/")
             except IndexError:
@@ -279,9 +293,10 @@ class LobbyView(View):
         return models.GameModel.objects.filter(room_name=room_name).exists()
     
     def check_delete_game(self, username):
-        game = models.GameModel.objects.filter(Q(player1=username) | Q(player2=None))
-        if game.exists():
-            game.delete()
+        # Supprime uniquement les anciennes parties de ce joueur que personne n'a rejointes
+        # (et non toutes les parties en attente de tous les joueurs)
+        if username:
+            models.GameModel.objects.filter(player1=username, player2=None).delete()
     
 class RegisterView(View):
     def get(self, request):
@@ -326,8 +341,12 @@ class LoginView(View):
 
             if user is not None:
                 login(request, user)
-                next_url = request.GET.get('next', 'lobby')
-                return redirect(next_url)
+                next_url = request.GET.get('next')
+                if next_url and url_has_allowed_host_and_scheme(
+                    next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+                ):
+                    return redirect(next_url)
+                return redirect('lobby')
             else:
                 request.session['error'] = 'Invalid credentials'
                 return redirect('login')
@@ -337,19 +356,22 @@ def logout_user(request):
         logout(request)
     return redirect('lobby')
 
+def safe_referer(request):
+    referer = request.META.get('HTTP_REFERER')
+    if referer and url_has_allowed_host_and_scheme(referer, allowed_hosts={request.get_host()}):
+        return referer
+    return 'lobby'
+
 def bug_report(request):
+    if not request.user.is_authenticated:
+        return redirect('login')
     if request.method == 'POST':
         form = forms.BugForm(request.POST)
         if form.is_valid():
             bug = form.save(commit=False)
             bug.user = request.user
             bug.save()
-            referer = request.META.get('HTTP_REFERER', "/")
-            return redirect(referer)
-    else:
-        form = forms.BugForm()
-    referer = request.META.get('HTTP_REFERER', "/")
-    return redirect(referer)
+    return redirect(safe_referer(request))
 
 def friends(request):
     colors = ["blue", "red", "cyan", "green", "yellow", "purple", "pink", "dark-blue", "fuchsia", "dark-green", ""]
