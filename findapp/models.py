@@ -17,10 +17,10 @@ class GameModel(models.Model):
     room_name = models.CharField(max_length=100)
 
     def __str__(self):
-        return 
+        return f"{self.room_name} : {self.player1} - {self.player2}"
 
     def __unicode__(self):
-        return
+        return self.__str__()
     
 class FriendsModel(models.Model):
     user1 = models.ForeignKey(User, on_delete=models.CASCADE, related_name='friends_user1')
