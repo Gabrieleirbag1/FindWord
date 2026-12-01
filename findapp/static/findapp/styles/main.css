@@ -750,6 +750,7 @@ box-shadow: rgba(0, 0, 0, 0.15);
 
 .ready-btn .wave {
   background-color: var(--ready-color);
+  background-image: none;
   height: 100%;
   left: 0;
   position: absolute;
@@ -1443,16 +1444,21 @@ outline: 0;
 
 .fish {
     position: absolute;
-    /* left: 0px;
-    bottom: 75px;
-    animation: fish 40s cubic-bezier(0.9, 1, 0.3, 0.75) 0s infinite normal; */
+    left: 0;
+    top: 0;
+    will-change: transform;
 }
 
-.blue-fish {
-  left: 0;
-  bottom: 225px;
-  animation: fish 25s cubic-bezier(0.7, 1, 0.3, 0.5) 0s infinite normal;
+/* Pièces du poisson, retournées/inclinées par friends.js sans toucher à l'étiquette */
+.fish-sprite {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 0;
+    height: 0;
+    transform-origin: 32px 33px;
 }
+
 
 .fish-body {
     position: absolute;
