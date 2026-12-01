@@ -14,11 +14,11 @@ function showTooltipImage(rangeInput) {
 
     // Définir les images pour chaque palier
     const images = {
-        1: '/static/findapp/images/crying_emoji.png',
-        2: '/static/findapp/images/sniffa_emoji.png',
-        3: '/static/findapp/images/neutral_emoji.png',
-        4: '/static/findapp/images/yum_emoji.png',
-        5: '/static/findapp/images/happy_emoji.png'
+        1: '/static/findapp/images/fish/note-1.svg',
+        2: '/static/findapp/images/fish/note-2.svg',
+        3: '/static/findapp/images/fish/note-3.svg',
+        4: '/static/findapp/images/fish/note-4.svg',
+        5: '/static/findapp/images/fish/note-5.svg'
     };
 
     // Obtenir la valeur actuelle du range
@@ -30,10 +30,48 @@ function showTooltipImage(rangeInput) {
     // Afficher l'image
     tooltipImage.style.display = 'block';
 
-    // Masquer l'image après un court délai (par exemple, 2 secondes)
-    setTimeout(() => {
+    // Masquer l'image après un court délai (2 secondes sans bouger le curseur)
+    clearTimeout(tooltipTimeout);
+    tooltipTimeout = setTimeout(() => {
         tooltipImage.style.display = 'none';
     }, 2000);
+}
+let tooltipTimeout = null;
+
+//+++++++++++++++++++++++++++++++++ JOUEURS +++++++++++++++++++++++++++++++++//
+const myUsername = document.getElementById('username').value.trim();
+
+// Retrouve le conteneur (poisson) d'un joueur par son pseudo
+function findPlayerContainer(user) {
+    return Array.from(document.querySelectorAll('.player-container'))
+        .find(container => container.dataset.player === user);
+}
+
+function setPlayerReady(user, isReady) {
+    if (!findPlayerContainer(user)) setPlayerPresent(user);
+    const container = findPlayerContainer(user);
+    if (!container) return;
+    container.classList.remove('is-away', 'is-empty');
+    container.classList.toggle('is-ready', isReady);
+}
+
+function setPlayerAway(user) {
+    const container = findPlayerContainer(user);
+    if (!container) return;
+    container.classList.remove('is-ready');
+    container.classList.add('is-away');
+}
+
+// Un joueur vient d'arriver : on remplit la place vide si besoin
+function setPlayerPresent(user) {
+    let container = findPlayerContainer(user);
+    if (!container) {
+        container = document.querySelector('.player-container.is-empty');
+        if (!container) return;
+        container.dataset.player = user;
+        container.querySelector('.fancy').textContent = user;
+    }
+    container.classList.remove('is-away', 'is-empty');
 }
 
 const roomName = JSON.parse(document.getElementById('room-name').textContent);
@@ -59,25 +97,15 @@ chatSocket.onmessage = function(e) {
     }
 
     if (data.message === 'ready_state') {
-        const button = document.querySelector('#ready-button');
-        if (data.state === 'notready') {
-            button.textContent = 'pas prêt';
-        } else {
-            button.textContent = 'prêt';
-        }
+        setPlayerReady(data.user, data.state === true);
     }
 
     if (data.message === 'username') {
-        const username = document.getElementById('username').value.trim();
-        const player1_name = document.getElementById('player1-span').textContent.trim();
-        const player2_name = document.getElementById('player2-span').textContent.trim();
-        if (username !== data.user) {
-            if (player1_name === '') {
-                document.getElementById('player1-span').textContent = data.user;
-            } else if (player2_name === '') {
-                document.getElementById('player2-span').textContent = data.user;
-            }
-        }
+        setPlayerPresent(data.user);
+    }
+
+    if (data.message === 'player_left' && data.user !== myUsername) {
+        setPlayerAway(data.user);
     }
 };
 
@@ -104,7 +132,7 @@ window.addEventListener('beforeunload', function(event) {
 
 // when page loads send a message to the server
 chatSocket.onopen = function(e) {
-    username = document.getElementById('username').value;
+    const username = myUsername;
     chatSocket.send(JSON.stringify({ 
         'message': 'connect',
         'user': username
@@ -116,25 +144,18 @@ chatSocket.onopen = function(e) {
 // Gestionnaire d'événement pour le bouton "Ready"
 document.querySelector('#ready-button').onclick = function(e) {
     e.preventDefault();
-    username = document.getElementById('username').value;
-    input_text = document.getElementById('input-text').value;
-    input_action = document.getElementById('action').value;
-    const button = e.target;
-    if (button.textContent === 'prêt') {
-        state = 'notready';
-        button.classList.replace('btn-green', 'btn-red');
-        button.textContent = 'pas prêt';
-        if (input_action === 'RESULTS') {
-            document.getElementById('input-text').disabled = false;
-        }
-    } else {
-        state = 'ready';
-        button.classList.replace('btn-red', 'btn-green');
-        button.textContent = 'prêt';
-        if (input_action === 'RESULTS') {
-            document.getElementById('input-text').disabled = true;
-        }
+    const username = myUsername;
+    const input_text = document.getElementById('input-text').value;
+    const input_action = document.getElementById('action').value;
+    const button = e.currentTarget;
+    const isReady = !button.classList.contains('is-ready');
+    const state = isReady ? 'ready' : 'notready';
+    button.classList.toggle('is-ready', isReady);
+    button.querySelector('.ready-label').textContent = isReady ? 'prêt' : 'pas prêt';
+    if (input_action === 'RESULTS') {
+        document.getElementById('input-text').disabled = isReady;
     }
+    setPlayerReady(username, isReady);
     chatSocket.send(JSON.stringify({
         'message': 'ready_state',
         'state': state,
@@ -145,7 +166,7 @@ document.querySelector('#ready-button').onclick = function(e) {
 
 // Gestionnaire d'événement pour le changement de valeur de l'input
 document.querySelector('#rating-slider').addEventListener('input', function(e) {
-    username = document.getElementById('username').value;
+    const username = myUsername;
     const value = e.target.value;
     console.log(value);
     chatSocket.send(JSON.stringify({
