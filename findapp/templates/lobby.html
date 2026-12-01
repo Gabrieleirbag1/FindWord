@@ -34,7 +34,7 @@
         </div>
         <div class="best-friend-container">
             {% if best_friend %}
-            <p> Ton meilleur ami est <abbr>{{ best_friend }}<abbr></p><image src="{% static 'findapp/images/heart.png' %}" alt="heart" class="heart">
+            <p> Ton meilleur ami est <abbr>{{ best_friend }}</abbr></p><image src="{% static 'findapp/images/heart.png' %}" alt="heart" class="heart">
             {% else %}
             <p> Tu n'as pas encore de meilleur ami</p><image src="{% static 'findapp/images/broken-heart.png' %}" alt="heart" class="heart">
             {% endif %}
