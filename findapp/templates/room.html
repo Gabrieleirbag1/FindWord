@@ -8,18 +8,31 @@
     {{ room_name|json_script:"room-name" }}
 
     <div class="infos-group">
-        <div class="player-container">
-            {% if player1 %}
+        <div class="player-container{% if player1_ready %} is-ready{% endif %}{% if not player1 %} is-empty{% endif %}" id="player1-container" data-player="{{ player1|default_if_none:'' }}">
+            <div class="ready-bubble">
+                <span class="rb-ready">prêt !</span>
+                <span class="rb-wait">pas prêt</span>
+                <span class="rb-away">absent</span>
+                <span class="rb-empty">en attente…</span>
+            </div>
+            <div class="player-fish">
+                <div class="fish-frame">
+                    <div class="fish-parts">
+                        <div class="top-fin"></div>
+                        <div class="fish-body"></div>
+                        <div class="tail-fin"></div>
+                        <div class="side-fin"></div>
+                        <div class="scale scale-1"></div>
+                        <div class="scale scale-2"></div>
+                        <div class="scale scale-3"></div>
+                    </div>
+                </div>
+            </div>
             <p class="player_name" id="player1">
-                <span id="player1-span" class="fancy">{{player1}}</span>
+                <span id="player1-span" class="fancy">{{ player1|default_if_none:'' }}</span>
             </p>
-            {% else %}
-            <p class="player_name" id="player1">
-                <span id="player1-span" class="fancy"></span>
-            </p>
-            {% endif %}
 
-            {% if note and not in_game_state%}
+            {% if note and not in_game_state %}
             <div class="player-text-bubble">
                 <textarea class="player_text" id="player1_text" readonly style="resize: none;">{{player1_text}}</textarea>
             </div>
@@ -28,52 +41,61 @@
 
         <div class="ingame-infos-group">
             <div class="note">
-                {% if note %}
-                    {% if note == 1 %}
-                    <image src="{% static 'findapp/images/crying_emoji.png' %}" class="note-image">
-                    {% elif note == 2 %}
-                    <image src="{% static 'findapp/images/sniffa_emoji.png' %}" class="note-image">
-                    {% elif note == 3 %}
-                    <image src="{% static 'findapp/images/neutral_emoji.png' %}" class="note-image">
-                    {% elif note == 4 %}
-                    <image src="{% static 'findapp/images/yum_emoji.png' %}" class="note-image">
-                    {% elif note == 5 %}
-                    <image src="{% static 'findapp/images/happy_emoji.png' %}" class="note-image">
-                    {% endif %}
+                {% if note == 1 %}
+                <img src="{% static 'findapp/images/fish/note-1.svg' %}" class="note-image" alt="Poisson triste">
+                {% elif note == 2 %}
+                <img src="{% static 'findapp/images/fish/note-2.svg' %}" class="note-image" alt="Poisson déçu">
+                {% elif note == 3 %}
+                <img src="{% static 'findapp/images/fish/note-3.svg' %}" class="note-image" alt="Poisson neutre">
+                {% elif note == 4 %}
+                <img src="{% static 'findapp/images/fish/note-4.svg' %}" class="note-image" alt="Poisson content">
+                {% elif note == 5 %}
+                <img src="{% static 'findapp/images/fish/note-5.svg' %}" class="note-image" alt="Poisson ravi">
                 {% else %}
-                    <image src="{% static 'findapp/images/dodo_emoji.png' %}" class="note-image">
+                <img src="{% static 'findapp/images/fish/sleep.svg' %}" class="note-image" alt="Poisson endormi">
                 {% endif %}
             </div>
 
             <div class="score-container">
-                {% if score%}
-                    {% if in_game_state and score != -1%}
+                {% if score %}
+                    {% if in_game_state and score != -1 %}
                         <p class="score">+ {{ score }} points !</p>
-                    {% else %}
-                        <p class="score"></p>
                     {% endif %}
                 {% endif %}
             </div>
 
-            <div class="word">
-                {% if word %}
-                <p >{{ word }}</p>
-                {% endif %}
+            {% if word %}
+            <div class="word-bubble">
+                <p class="word">{{ word }}</p>
             </div>
+            {% endif %}
         </div>
 
-        <div class="player-container">
-            {% if player2 %}
+        <div class="player-container player-container--right{% if player2_ready %} is-ready{% endif %}{% if not player2 %} is-empty{% endif %}" id="player2-container" data-player="{{ player2|default_if_none:'' }}">
+            <div class="ready-bubble">
+                <span class="rb-ready">prêt !</span>
+                <span class="rb-wait">pas prêt</span>
+                <span class="rb-away">absent</span>
+                <span class="rb-empty">en attente…</span>
+            </div>
+            <div class="player-fish">
+                <div class="fish-frame fish-frame--flip">
+                    <div class="fish-parts blue-fish">
+                        <div class="top-fin"></div>
+                        <div class="fish-body"></div>
+                        <div class="tail-fin"></div>
+                        <div class="side-fin"></div>
+                        <div class="scale scale-1"></div>
+                        <div class="scale scale-2"></div>
+                        <div class="scale scale-3"></div>
+                    </div>
+                </div>
+            </div>
             <p class="player_name" id="player2">
-                <span id="player2-span" class="fancy">{{player2}}</span>
+                <span id="player2-span" class="fancy">{{ player2|default_if_none:'' }}</span>
             </p>
-            {% else %}
-            <p class="player_name" id="player2">
-                <span id="player2-span" class="fancy"></span>
-            </p>
-            {% endif %}
 
-            {% if note and not in_game_state%}
+            {% if note and not in_game_state %}
             <div class="player-text-bubble">
                 <textarea class="player_text" id="player2_text" readonly style="resize: none;">{{player2_text}}</textarea>
             </div>
@@ -84,17 +106,17 @@
     <div class="interaction-group">
         <form action="" name="action" method="post" id="find-word-form">
             {% csrf_token %}
-            {% if not in_game_state%}
+            {% if not in_game_state %}
                 <div class="text-container">
                     <input id="action" type="hidden" name="action" value="FINDWORD">
                     <textarea id="input-text" class="text-input" name="input-text" disabled></textarea>
                 </div>
 
                 <div class="rating-container">
-                    {% if note and player1_text and player2_text%}
-                        <input type="range" name="rating-input" min="1" max="5" value="{{player_note}}" class="rating-slider" id="rating-slider" oninput="showTooltipImage(this)">
-                        <div id="tooltip-image-container" style="position: relative;">
-                            <img id="tooltip-image" src="" alt="Tooltip Image">
+                    {% if note and player1_text and player2_text %}
+                        <input type="range" name="rating-input" min="1" max="5" value="{{ player_note|default:3 }}" class="rating-slider" id="rating-slider" oninput="showTooltipImage(this)">
+                        <div id="tooltip-image-container">
+                            <img id="tooltip-image" src="{% static 'findapp/images/fish/note-3.svg' %}" alt="">
                         </div>
                     {% else %}
                         <input type="range" name="rating-input" min="1" max="5" value="3" class="rating-slider" id="rating-slider" disabled>
@@ -104,9 +126,9 @@
                 <div class="text-container">
                     <input id="action" type="hidden" name="action" value="RESULTS">
                     {% if player_ready %}
-                        <textarea id="input-text" class="text-input" maxlength="100" name="input-text" onkeydown="return event.key != 'Enter';" oninput="filterInput(this)" disabled>{{player_text}}</textarea>
+                        <textarea id="input-text" class="text-input" maxlength="100" name="input-text" placeholder="Écris ce que ce mot t'évoque…" onkeydown="return event.key != 'Enter';" oninput="filterInput(this)" disabled>{{player_text}}</textarea>
                     {% else %}
-                        <textarea id="input-text" class="text-input" maxlength="100" name="input-text" onkeydown="return event.key != 'Enter';" oninput="filterInput(this)">{{player_text}}</textarea>
+                        <textarea id="input-text" class="text-input" maxlength="100" name="input-text" placeholder="Écris ce que ce mot t'évoque…" onkeydown="return event.key != 'Enter';" oninput="filterInput(this)">{{player_text}}</textarea>
                     {% endif %}
                 </div>
 
@@ -117,11 +139,10 @@
         </form>
 
         <div class="ready-container">
-            {% if not player_ready %}
-                <a href="" id="ready-button" class="btn btn-red btn-animate" >pas prêt</a>
-            {% else %}
-                <a href="" id="ready-button" class="btn btn-green btn-animate" >prêt</a>
-            {% endif %}
+            <button type="button" id="ready-button" class="ready-btn{% if player_ready %} is-ready{% endif %}">
+                <span class="ready-label">{% if player_ready %}prêt{% else %}pas prêt{% endif %}</span>
+                <div class="wave"></div>
+            </button>
         </div>
     </div>
 
